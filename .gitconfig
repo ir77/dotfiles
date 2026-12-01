@@ -27,9 +27,11 @@
 	renames = true
 [merge]
 	conflictStyle = zdiff3
-[credential "https://github.com"]
-	helper = 
-	helper = !/opt/homebrew/bin/gh auth git-credential
-[credential "https://gist.github.com"]
-	helper = 
-	helper = !/opt/homebrew/bin/gh auth git-credential
+# gh 経由で HTTPS 認証したいマシンでは、以下を ~/.gitconfig.local に書く
+# （gh auth setup-git は ~/.gitconfig のリンク先＝このファイルを書き換えるので使わない）
+# [credential "https://github.com"]
+# 	helper =
+# 	helper = !/opt/homebrew/bin/gh auth git-credential
+# [credential "https://gist.github.com"]
+# 	helper =
+# 	helper = !/opt/homebrew/bin/gh auth git-credential

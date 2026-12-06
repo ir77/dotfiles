@@ -36,6 +36,10 @@ is_sandboxed=$(echo "$input" | jq -r '.sandbox.enabled // false')
 
 # --- Model & Mode (item 5) ---
 model=$(echo "$input" | jq -r '.model.display_name // .model.id // "unknown"')
+# 表示名を短縮する（ベンダー接頭辞の削除、Orchestrator を Orch に）
+model=$(echo "$model" | sed -E \
+  -e 's/^Claude //' \
+  -e 's/Orchestrator/Orch/')
 cycle_mode=$(echo "$input" | jq -r '.cycle_mode // empty')
 case "$cycle_mode" in
   accept-edits)

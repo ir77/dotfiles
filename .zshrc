@@ -59,6 +59,7 @@ export LESSCHARSET=utf-8
 export XDG_CONFIG_HOME=~/.config
 export FZF_DEFAULT_OPTS='--layout=reverse --border --exit-0 --height 80%'
 export PATH="$HOME/.local/bin:$PATH"
+export PATH="$HOME/.antigravity/antigravity/bin:$PATH"
 
 export LDFLAGS="-L/opt/homebrew/opt/ruby@3.3/lib"
 export CPPFLAGS="-I/opt/homebrew/opt/ruby@3.3/include"
@@ -218,7 +219,4 @@ killport() {
 # if [[ -o interactive ]]; then
 #   zprof | head -n 10
 # fi
-
-# Added by Antigravity
-export PATH="$HOME/.antigravity/antigravity/bin:$PATH"
 

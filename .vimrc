@@ -335,7 +335,6 @@
 
   " scrollが遅いことへの対策
   set lazyredraw " redraw only when we need to.
-  set ttyfast
   set synmaxcol=200 " Vimが長いテキストで重くなる現象を回避 - Qiita http://qiita.com/shotat/items/da0f42ea90610ca0dadb
 
   set autoread   " 他での変更を自動再読み込み

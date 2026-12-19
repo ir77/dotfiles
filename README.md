@@ -47,8 +47,6 @@ git submodule update --remote
 | `.vimrc` | `~/.vimrc` | Vimの設定 |
 | `.gitconfig` | `~/.gitconfig` | Gitの設定。ユーザー情報は `~/.gitconfig.local`（Git管理外）に書く |
 | `claude/` | `~/.claude/` | Claude Codeの設定とステータスライン |
-| `codex/` | `~/.codex/` | Codex CLIの設定 |
-| `gemini/` | `~/.gemini/` | Gemini CLIの設定とステータスライン |
 | `antigravity/` | `~/.gemini/antigravity-cli/` | Antigravity CLIのステータスライン |
 | `.claude/skills/`, `.agents/skills/`, `skills-lock.json` | `~/.claude/skills` | AIエージェント用のスキル |
 | `iterm/` | - | iTerm2の設定。iTerm2の「Load preferences from a custom folder」でこのディレクトリを指定する |

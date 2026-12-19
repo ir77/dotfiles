@@ -273,7 +273,6 @@
   cnoremap <C-H>	   <BS>
   cnoremap <C-B>	   <LEFT>
   cnoremap <C-F>	   <RIGHT>
-  cnoremap <C-K>     <ESC>lv$hda
 
 "--------------------visualモード--------------------"
   vnoremap S	:s///g<LEFT><LEFT><LEFT>
@@ -308,7 +307,6 @@
 "-------------------- ファイル設定 --------------------"
   augroup MyFileSettings
     autocmd!
-    autocmd BufNewFile,BufRead *.txt setlocal syntax=hybrid.vim
     autocmd FileType python setl tabstop=4 expandtab shiftwidth=4 softtabstop=4
     autocmd FileType rust setl tabstop=4 expandtab shiftwidth=4 softtabstop=4
     autocmd FileType Makefile setl noexpandtab 

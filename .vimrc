@@ -114,7 +114,7 @@
     if empty(l:dir) || !isdirectory(l:dir)
       let l:dir = getcwd()
     endif
-    let l:lines = systemlist('git -C ' . shellescape(l:dir) . ' status --porcelain=v2 --branch 2>/dev/null')
+    let l:lines = systemlist('git --no-optional-locks -C ' . shellescape(l:dir) . ' status --porcelain=v2 --branch 2>/dev/null')
     if v:shell_error != 0 || empty(l:lines)
       return
     endif

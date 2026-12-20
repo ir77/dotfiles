@@ -3,4 +3,4 @@
 *.private
 .DS_Store
 .claude/.cc-writes
-.claude/skills/synced/
+.claude/skills/

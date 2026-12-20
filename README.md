@@ -48,7 +48,7 @@ git submodule update --remote
 | `.gitconfig` | `~/.gitconfig` | Gitの設定。ユーザー情報は `~/.gitconfig.local`（Git管理外）に書く |
 | `claude/` | `~/.claude/` | Claude Codeの設定とステータスライン |
 | `antigravity/` | `~/.gemini/antigravity-cli/` | Antigravity CLIのステータスライン |
-| `.claude/skills/`, `.agents/skills/`, `skills-lock.json` | `~/.claude/skills` | AIエージェント用のスキル |
+| `.agents/skills/`（ほか `skills-lock.json`） | `~/.gemini/config/skills`, `~/.claude/skills`, `~/.copilot/skills` | AIエージェント用の共通スキル（各ツールから同一ディレクトリを参照） |
 | `iterm/` | - | iTerm2の設定。iTerm2の「Load preferences from a custom folder」でこのディレクトリを指定する |
 | `tools/karabiner/` | - | Karabiner-Elementsの Complex Modifications（手動でインポートする） |
 | `tools/tab-counter/` | - | Chrome拡張機能（Gitサブモジュール） |

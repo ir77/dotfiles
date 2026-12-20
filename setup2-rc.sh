@@ -29,7 +29,11 @@ fi
 mkdir -p ~/.claude
 ln -snf "$DOTFILES_DIR/claude/claude-settings.json" ~/.claude/settings.json
 ln -snf "$DOTFILES_DIR/claude/statusline-command.sh" ~/.claude/statusline-command.sh
-ln -snf "$DOTFILES_DIR/.claude/skills" ~/.claude/skills
+ln -snf "$DOTFILES_DIR/.agents/skills" ~/.claude/skills
 
-mkdir -p ~/.gemini/antigravity-cli
+mkdir -p ~/.gemini/config ~/.gemini/antigravity-cli
+ln -snf "$DOTFILES_DIR/.agents/skills" ~/.gemini/config/skills
 ln -snf "$DOTFILES_DIR/antigravity/statusline-command.sh" ~/.gemini/antigravity-cli/statusline-command.sh
+
+mkdir -p ~/.copilot
+ln -snf "$DOTFILES_DIR/.agents/skills" ~/.copilot/skills

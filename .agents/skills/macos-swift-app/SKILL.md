@@ -2,29 +2,46 @@
 name: macos-swift-app
 description: >-
   macOS 向け Non-Sandboxed Swift 6（SwiftUI + AppKit）常駐アプリの共通実装規約。
-  @MainActor / Sendable DTO、LSUIElement・yieldActivation 等の macOS 固有の落とし穴、
+  @MainActor / Sendable DTO、LSUIElement・yieldActivation など macOS 固有の落とし穴、
   TCC 署名固定、DI パターン、Swift Testing 方針を定める。Swift コードの設計・実装・レビュー時に読み込む。
 ---
 
 # macOS Swift 6 常駐アプリ共通規約 (macos-swift-app)
 
-## 1. Swift 6 並行性・DTO 境界
-- **UI / OS 連携層の `@MainActor` 隔離**: AppKit / AX / 監視サービス等のクラスは `@MainActor` に隔離する。
-- **Sendable DTO 境界**: 非 `Sendable` オブジェクト（`AXUIElement`, `@Model` 等）をアクター境界へ流さず、イミュータブルな値型 `Sendable` DTO へ変換する。
-- **メインスレッド負荷抑止**: 純粋計算は `nonisolated` 関数へ、重い I/O・画像変換等はバックグラウンドへ逃がし描画・応答性を阻害しない。
+## 1. Swift 6 の並行処理と DTO 境界
 
-## 2. SwiftUI & AppKit 統合の落とし穴（macOS 固有）
-- **`struct App` 内 `@State` の罠**: `App.init()` で `@State` に代入すると初期化時に破棄される。常駐サービスは参照型 `AppDelegate` に保持する。
-- **`LSUIElement = YES` 下の前面化**: メニューバー常駐アプリではウィンドウ・モーダルが背面に潜るため `NSApp.activate()` と前面化を併用する（再表示時の無条件 `center()` は避ける）。
-- **macOS 14+ 協調的アクティベーション**: 他アプリへフォーカスを返す際は `NSApp.yieldActivation(to:)` と `runningApp.activate()` を併用する。
-- **型推論パフォーマンス**: 複雑な SwiftUI `body` は Sub-view へ小さく分割し、必要に応じ型注釈を明示する。
+```mermaid
+flowchart LR
+    Main["@MainActor: UI / AppKit / AX / 監視"]
+    DTO["Sendable な値型 DTO (書き換え不可)"]
+    BG["nonisolated / バックグラウンド: 純粋計算 / 重い I/O / 画像変換"]
 
-## 3. Non-Sandboxed / TCC 署名・DI パターン
-- **TCC 署名固定**: Non-Sandboxed / Developer ID 署名を前提とし、`OTHER_CODE_SIGN_FLAGS` に Designated Requirement（アプリ識別子固定）を設定してビルドごとの権限剥奪を防ぐ。
-- **テスト可能な DI**: `UserDefaults`・OS 権限・アラート・システムサービスはプロトコルまたはクロージャ DI で差し替え可能にする。
-- **`@Observable` の注意**: `UserDefaults`・クロージャ・通知トークン・タイマー等の内部メンバには `@ObservationIgnored` を付与する。
+    Main -->|"非 Sendable を変換して渡す"| DTO --> BG
+    BG -->|"結果を返す"| Main
+```
+
+- **UI / OS 連携層の `@MainActor` 隔離**: AppKit / AX / 監視サービスなどのクラスは `@MainActor` に隔離する。
+- **`Sendable` DTO 境界**: 非 `Sendable` なオブジェクト（`AXUIElement`, `@Model` など）をアクター境界の外へそのまま渡さず、書き換え不可の値型 `Sendable` DTO に変換する。
+- **メインスレッドを止めない**: 純粋計算は `nonisolated` 関数へ、重い I/O や画像変換はバックグラウンドへ逃がし、画面の描画や応答性を落とさない。
+
+## 2. SwiftUI と AppKit 統合の落とし穴（macOS 固有）
+
+| 落とし穴 | 起きる問題 | 正しいやり方 |
+| :--- | :--- | :--- |
+| `struct App` の `init()` で `@State` に代入 | 初期化時に値が破棄される | 常駐サービスは参照型の `AppDelegate` に持つ |
+| `LSUIElement = YES` でウィンドウを表示 | メニューバー常駐アプリでは、ウィンドウやモーダルが他アプリの裏に隠れる | `NSApp.activate()` と前面化を併用する（再表示時の無条件 `center()` は避ける） |
+| macOS 14+ で他アプリへフォーカスを返す | フォーカスがうまく戻らない | `NSApp.yieldActivation(to:)` と `runningApp.activate()` を併用する |
+| 複雑な SwiftUI `body` を 1 つに書く | コンパイル時の型推論が遅くなる | Sub-view に小さく分割し、必要なら型注釈を明示する |
+
+## 3. Non-Sandboxed / TCC 署名と DI パターン
+
+- **TCC 署名固定**: Non-Sandboxed / Developer ID 署名を前提とし、`OTHER_CODE_SIGN_FLAGS` に Designated Requirement（アプリ識別子の固定）を設定して、ビルドのたびに権限が外れるのを防ぐ。
+- **テストしやすい DI**: `UserDefaults`・OS 権限・アラート・システムサービスは、プロトコルまたはクロージャ DI で差し替え可能にする。
+- **`@Observable` の注意**: `UserDefaults`・クロージャ・通知トークン・タイマーなどの内部メンバには `@ObservationIgnored` を付ける。
 
 ## 4. Swift Testing 方針
-- `import Testing`（`@Suite`, `@Test`, `#expect`, `#require`）を用いる（XCTest 不使用）。
-- シングルトン・`NSPasteboard` 等の共有状態を扱うスイートには `.serialized` を付与する。
-- 境界値・複数パターンは手動ループではなく `arguments:` でパラメータ化し、一時ディレクトリ・隔離 `UserDefaults` 等は `defer` で必ずクリーンアップする。
+
+- `import Testing`（`@Suite`, `@Test`, `#expect`, `#require`）を使う（XCTest は使わない）。
+- シングルトンや `NSPasteboard` など共有状態を扱うスイートには `.serialized` を付ける。
+- 境界値や複数パターンは手動ループではなく `arguments:` でパラメータ化する。
+- 一時ディレクトリや分離した `UserDefaults` などは、`defer` で必ず後片付けする。

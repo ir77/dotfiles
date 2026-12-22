@@ -32,6 +32,8 @@ flowchart LR
 | `LSUIElement = YES` でウィンドウを表示 | メニューバー常駐アプリでは、ウィンドウやモーダルが他アプリの裏に隠れる | `NSApp.activate()` と前面化を併用する（再表示時の無条件 `center()` は避ける） |
 | macOS 14+ で他アプリへフォーカスを返す | フォーカスがうまく戻らない | `NSApp.yieldActivation(to:)` と `runningApp.activate()` を併用する |
 | 複雑な SwiftUI `body` を 1 つに書く | コンパイル時の型推論が遅くなる | Sub-view に小さく分割し、必要なら型注釈を明示する |
+| 新規の状態クラスに `ObservableObject` / `@Published` を使う | 不要な再描画が増え、`@Observable` と混在する | 新規コードは `@Observable` と `@State`（共有時は `@Environment`）を使う |
+| `onAppear` 内で手動 `Task { ... }` を起動する | View 破棄時にキャンセルされず、リークや意図しない更新が起きる | View のライフサイクルに連動する `.task` 修飾子を使う |
 
 ## 3. Non-Sandboxed / TCC 署名と DI パターン
 

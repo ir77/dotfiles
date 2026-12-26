@@ -1,0 +1,248 @@
+# GitHub Actions workflow template for publishing a private macOS app
+# to a dedicated public repo (<OWNER>/homebrew-<APP_SLUG>) hosting Releases + Homebrew Cask.
+# Replace placeholders: <OWNER>, <APP_NAME>, <APP_SLUG>, <BUNDLE_ID>, <MIN_MACOS>, <MIN_MACOS_LABEL>, <DESC_MAX_80_CHARS>
+name: Build & Release
+
+on:
+  push:
+    branches: [ main ]
+    tags:
+      - 'v*'
+    paths-ignore:
+      - 'docs/**'
+      - '**.md'
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: ${{ github.ref == 'refs/heads/main' }}
+
+permissions:
+  contents: read
+
+env:
+  DIST_REPO: <OWNER>/homebrew-<APP_SLUG>
+
+jobs:
+  build-and-release:
+    name: Build, Package & Publish Release
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout Code
+        uses: actions/checkout@v7
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+
+      - name: Show System Information
+        run: |
+          xcodebuild -version
+          swift --version
+
+      - name: Lint
+        run: make lint
+
+      - name: Run Tests
+        run: |
+          xcodebuild test \
+            -project <APP_NAME>.xcodeproj \
+            -scheme <APP_NAME> \
+            -destination 'platform=macOS' \
+            CODE_SIGNING_ALLOWED=NO \
+            -quiet
+
+      - name: Determine Version
+        id: versioning
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME#v}"
+          else
+            COMMIT_COUNT=$(git rev-list --count HEAD)
+            VERSION="1.0.${COMMIT_COUNT}"
+          fi
+          if [[ ! "${VERSION}" =~ ^[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9.]+)?$ ]]; then
+            echo "❌ [Error] 不正なバージョン形式です: '${VERSION}'"
+            exit 1
+          fi
+          echo "VERSION=${VERSION}" >> "$GITHUB_OUTPUT"
+
+      - name: Package Application
+        env:
+          APP_VERSION: ${{ steps.versioning.outputs.VERSION }}
+        run: |
+          ./scripts/package.sh "${APP_VERSION}"
+
+      - name: Verify Distribution Token
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+        run: |
+          if [[ -z "${HOMEBREW_TAP_TOKEN}" ]]; then
+            echo "❌ [Error] HOMEBREW_TAP_TOKEN secret が設定されていません。"
+            echo "  ${DIST_REPO} に対して Contents: Read and write を付与した Fine-grained PAT を"
+            echo "  リポジトリの Repository secrets 'HOMEBREW_TAP_TOKEN' として設定してください。"
+            exit 1
+          fi
+
+      - name: Publish Release to Distribution Repo
+        id: publish
+        if: github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')
+        env:
+          GH_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          APP_VER: ${{ steps.versioning.outputs.VERSION }}
+        run: |
+          if [[ ! "${APP_VER}" =~ ^[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9.]+)?$ ]]; then
+            echo "❌ [Error] 不正なバージョン形式です: '${APP_VER}'"
+            exit 1
+          fi
+
+          if [[ "${APP_VER}" == *-* ]]; then
+            IS_PRERELEASE="true"
+            RELEASE_FLAG="--prerelease"
+          else
+            IS_PRERELEASE="false"
+            RELEASE_FLAG="--latest"
+          fi
+          echo "IS_PRERELEASE=${IS_PRERELEASE}" >> "$GITHUB_OUTPUT"
+
+          RELEASE_TAG="v${APP_VER}"
+          DMG_FILE="dist/<APP_NAME>-v${APP_VER}.dmg"
+          ZIP_FILE="dist/<APP_NAME>-v${APP_VER}.zip"
+          CHECKSUM_FILE="dist/checksums.txt"
+
+          for file in "${DMG_FILE}" "${ZIP_FILE}" "${CHECKSUM_FILE}"; do
+            if [[ ! -f "${file}" ]]; then
+              echo "❌ [Error] 配布成果物が見つかりません: ${file}"
+              exit 1
+            fi
+          done
+
+          DMG_SHA256=$(shasum -a 256 "${DMG_FILE}" | awk '{print $1}')
+          if [[ ! "${DMG_SHA256}" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "❌ [Error] 不正な SHA-256 ダイジェストです: '${DMG_SHA256}'"
+            exit 1
+          fi
+          echo "DMG_SHA256=${DMG_SHA256}" >> "$GITHUB_OUTPUT"
+
+          RELEASE_VIEW_ERR=""
+          if RELEASE_VIEW_ERR=$(gh release view "${RELEASE_TAG}" --repo "${DIST_REPO}" 2>&1); then
+            echo "❌ [Error] リリース '${RELEASE_TAG}' は既に ${DIST_REPO} に存在します。不変タグのため上書きしません。"
+            exit 1
+          fi
+          if [[ "${RELEASE_VIEW_ERR}" != *"release not found"* && "${RELEASE_VIEW_ERR}" != *"HTTP 404"* ]]; then
+            echo "❌ [Error] 既存リリースの確認に失敗しました (${RELEASE_TAG}):"
+            echo "${RELEASE_VIEW_ERR}"
+            exit 1
+          fi
+
+          TIMESTAMP=$(date -u '+%Y-%m-%d %H:%M:%S UTC')
+          RELEASE_NOTES_FILE="${RUNNER_TEMP}/release_notes.md"
+          cat <<EOF > "${RELEASE_NOTES_FILE}"
+          ### <APP_NAME> ${RELEASE_TAG}
+          - **Version**: \`${RELEASE_TAG}\`
+          - **Timestamp**: ${TIMESTAMP}
+          - **Requirements**: <MIN_MACOS_LABEL>
+
+          #### Homebrew (Recommended)
+          \`\`\`bash
+          # Install
+          brew tap <OWNER>/<APP_SLUG>
+          brew trust <OWNER>/<APP_SLUG>
+          brew install --cask <APP_SLUG>
+          # If /Applications/<APP_NAME>.app already exists manually, add --force:
+          # brew install --cask --force <APP_SLUG>
+
+          # Upgrade
+          brew upgrade --cask <APP_SLUG>
+          \`\`\`
+
+          #### Downloads
+          - **DMG (Installer)**: [<APP_NAME>-v${APP_VER}.dmg](https://github.com/${DIST_REPO}/releases/download/${RELEASE_TAG}/<APP_NAME>-v${APP_VER}.dmg)
+          - **ZIP**: [<APP_NAME>-v${APP_VER}.zip](https://github.com/${DIST_REPO}/releases/download/${RELEASE_TAG}/<APP_NAME>-v${APP_VER}.zip)
+          - **SHA-256 Checksums**: [checksums.txt](https://github.com/${DIST_REPO}/releases/download/${RELEASE_TAG}/checksums.txt)
+
+          #### Manual DMG Notes
+          - Verify the DMG SHA-256 matches \`checksums.txt\` before opening or clearing quarantine.
+          - If macOS shows a warning for an unnotarized app, clear the quarantine attribute after verification:
+            \`xattr -dr com.apple.quarantine /Applications/<APP_NAME>.app\`
+          EOF
+
+          gh release create "${RELEASE_TAG}" \
+            "${DMG_FILE}" \
+            "${ZIP_FILE}" \
+            "${CHECKSUM_FILE}" \
+            --repo "${DIST_REPO}" \
+            --title "<APP_NAME> ${RELEASE_TAG}" \
+            --notes-file "${RELEASE_NOTES_FILE}" \
+            "${RELEASE_FLAG}"
+
+      - name: Checkout Distribution Repository
+        if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && steps.publish.outputs.IS_PRERELEASE != 'true'
+        uses: actions/checkout@v7
+        with:
+          repository: ${{ env.DIST_REPO }}
+          token: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          path: homebrew-tap
+          persist-credentials: false
+
+      - name: Update Homebrew Cask
+        if: (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v')) && steps.publish.outputs.IS_PRERELEASE != 'true'
+        env:
+          HOMEBREW_TAP_TOKEN: ${{ secrets.HOMEBREW_TAP_TOKEN }}
+          APP_VER: ${{ steps.versioning.outputs.VERSION }}
+          DMG_SHA256: ${{ steps.publish.outputs.DMG_SHA256 }}
+        run: |
+          if [[ ! "${APP_VER}" =~ ^[0-9]+(\.[0-9]+)*(-[a-zA-Z0-9.]+)?$ ]]; then
+            echo "❌ [Error] 不正なバージョン形式です: '${APP_VER}'"
+            exit 1
+          fi
+          if [[ ! "${DMG_SHA256}" =~ ^[a-f0-9]{64}$ ]]; then
+            echo "❌ [Error] 不正な SHA-256 ダイジェストです: '${DMG_SHA256}'"
+            exit 1
+          fi
+
+          mkdir -p homebrew-tap/Casks
+          cat <<EOF > homebrew-tap/Casks/<APP_SLUG>.rb
+          cask "<APP_SLUG>" do
+            version "${APP_VER}"
+            sha256 "${DMG_SHA256}"
+
+            url "https://github.com/${DIST_REPO}/releases/download/v#{version}/<APP_NAME>-v#{version}.dmg"
+            name "<APP_NAME>"
+            desc "<DESC_MAX_80_CHARS>"
+            homepage "https://github.com/${DIST_REPO}"
+
+            depends_on macos: :<MIN_MACOS>
+
+            app "<APP_NAME>.app"
+
+            postflight_steps do
+              run "/usr/bin/xattr",
+                  args:         ["-dr", "com.apple.quarantine", "{{appdir}}/<APP_NAME>.app"],
+                  must_succeed: false
+            end
+
+            uninstall quit: "<BUNDLE_ID>"
+
+            zap trash: [
+              "~/Library/Preferences/<BUNDLE_ID>.plist",
+            ]
+          end
+          EOF
+
+          cd homebrew-tap
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add Casks/<APP_SLUG>.rb
+          if ! git diff --cached --quiet; then
+            git commit -m "chore(cask): update <APP_SLUG> to v${APP_VER}"
+            BASIC_AUTH=$(printf 'x-access-token:%s' "${HOMEBREW_TAP_TOKEN}" | base64 | tr -d '\n')
+            echo "::add-mask::${BASIC_AUTH}"
+            GIT_CONFIG_COUNT=1 \
+            GIT_CONFIG_KEY_0="http.https://github.com/.extraheader" \
+            GIT_CONFIG_VALUE_0="AUTHORIZATION: basic ${BASIC_AUTH}" \
+            git push origin HEAD
+          else
+            echo "No Cask changes to commit."
+          fi
